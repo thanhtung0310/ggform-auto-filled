@@ -1,19 +1,22 @@
 # Google Form Auto-Fill Tool
 
-A Go application that automatically fills Google Forms with data from Excel files.
+A Go application that automatically fills and submits Google Forms with data from Excel files using browser automation.
 
 ## Features
 
 - Read answers from Excel files (.xlsx format)
-- Automatically submit data to Google Forms
-- Configurable submission delays to avoid rate limiting
-- Retry mechanism for failed submissions
+- Browser automation using Chrome/Chromium for reliable form submission
+- Automatic navigation through multi-page forms
+- Blank response detection and prevention
+- Retry mechanism with configurable attempts
 - Detailed logging for tracking submissions
+- Configurable delays between submissions to avoid rate limiting
 
 ## Prerequisites
 
-- Go 1.21 or higher
-- Excel file with form answers
+- Go 1.24 or higher
+- Chrome or Chromium browser installed
+- Excel file with form answers matching the form structure
 
 ## Installation
 
@@ -37,35 +40,52 @@ cp config.env.example config.env
 
 ## Configuration
 
-### Getting Google Form Field IDs
+Edit `config.env` with your form details:
 
-To fill a Google Form programmatically, you need to identify the field IDs:
+```env
+# Application Environment
+GO_ENV=local
+LOG_LEVEL=info
 
-1. Open your Google Form in edit mode
-2. Right-click on the page and select "Inspect" or "View Page Source"
-3. Look for input fields with names like `entry.XXXXXXXXX`
-4. These entry IDs correspond to each question in your form
+# Google Form URL (must use /formResponse endpoint)
+GOOGLE_FORM_URL=https://docs.google.com/forms/d/e/YOUR_FORM_ID/formResponse
 
-### Excel File Format
+# Excel File Configuration
+EXCEL_FILE_PATH=./data/answers.xlsx
+SHEET_NAME=Sheet1
 
-Your Excel file should have the following structure:
+# Submission Configuration
+DELAY_BETWEEN_SUBMISSIONS_MS=1000  # Delay between submissions in milliseconds
+MAX_RETRIES=3                       # Maximum retry attempts per submission
+```
 
-| Column 1 (Question 1) | Column 2 (Question 2) | Column 3 (Question 3) | ... |
-| --------------------- | --------------------- | --------------------- | --- |
-| Answer 1.1            | Answer 1.2            | Answer 1.3            | ... |
-| Answer 2.1            | Answer 2.2            | Answer 2.3            | ... |
+### Getting the Form URL
 
-- First row: Column headers (optional, can be question names)
-- Subsequent rows: Form responses (one row = one form submission)
-
-## Usage
-
-### Basic Usage
+1. Open your Google Form
+2. Replace `/viewform` with `/formResponse` in the URL
+3. URunning the Application
 
 ```bash
-# Run with default configuration
-go run cmd/main.go
+# Run directly
+go run ./cmd/main.go
 
+# Or build and run
+go build ./cmd/main.go
+./main
+
+# Using make
+make build
+make run
+```
+
+The application will:
+1. Read the Excel file specified in `config.env`
+2. Open each form in a headless browser
+3. Navigate through multi-page forms automatically
+4. Fill in all fields from the Excel data
+5. Submit each response
+6. Verify the response was saved (not blank)
+7. Log the edit URL for each successful submission
 # Or build and run
 make build
 ./bin/ggform-auto-filled
@@ -100,20 +120,64 @@ ggform-auto-filled/
 │   └── form/                # Google Form submission
 │       └── submitter.go
 ├── data/                    # Excel files directory
-│   └── .gitkeep
-├── config.env.example       # Example configuration
-├── go.mod                   # Go module definition
-├── Makefile                 # Build and development tasks
-└── README.md                # This file
+│  How It Works
+
+1. **Browser Automation**: Uses chromedp to control a headless Chrome browser
+2. **Pre-fill Navigation**: Loads the form with query parameters containing the data
+3. **Page Navigation**: Automatically clicks "Next" buttons to navigate through multi-page forms
+4. **Submit Detection**: Finds and clicks "Submit" (Gửi) buttons using multiple selectors
+5. **Response Verification**: Fetches the edit URL and verifies the response contains actual data (not blank)
+6. **Retry Logic**: If a submission fails or results in a blank response, retries up to MAX_RETRIES times
+
+## Troubleshooting
+ binary
+make run            # Run the application with go run
+make test           # Run tests
+make lint           # Run golangci-lint
+make clean          # Clean build artifacts
 ```
 
-### Available Make Commands
+## Logging
 
-```bash
-make build          # Build the application
-make run            # Run the application
-make test           # Run tests
-make lint           # Run linter
+Set `LOG_LEVEL` in config.env to control verbosity:
+- `debug`: Detailed logs including browser actions and button detection
+- `info`: Standard operation logs (default)
+- `warn`: Warnings and errors only
+- `error`: Errors only Check LOG_LEVEL=debug for detailed button detection logs
+
+- **Blank responses**: Form submitted but data wasn't saved
+  - The tool now detects this automatically and retries
+  - Verified by checking the `data-response` marker in the edit URL
+
+### Form Submission Fails
+
+- Verify Chrome/Chromium is installed on your system
+- CTechnical Details
+
+- **Browser Engine**: chromedp (Chrome DevTools Protocol)
+- **Excel Parsing**: github.com/xuri/excelize/v2
+- **Logging**: go.uber.org/zap
+- **Configuration**: Environment variables via godotenv
+
+## Known Limitations
+
+- Requires Chrome/Chromium to be installed
+- Form must be publicly accessible or you must be logged into Google
+- Multi-select checkboxes require one entry ID per option
+- File uploads are not supported
+
+## Security Notes
+
+- Never commit `config.env` with real form URLs or data
+- Respect Google's Terms of Service and rate limits
+- Use appropriate delays between submissions
+- The tool records edit URLs in logs - handle these securely
+### Excel File Reading Errors
+
+- Ensure the file is in .xlsx format (not .xls or .csv)
+- Verify the sheet name matches `SHEET_NAME` in config.env
+- Check that column headers match form entry IDs exactly
+- Close the Excel file before running (avoid file locks)
 make clean          # Clean build artifacts
 ```
 
